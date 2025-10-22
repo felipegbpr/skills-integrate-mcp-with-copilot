@@ -8,7 +8,9 @@ for extracurricular activities at Mergington High School.
 from fastapi import FastAPI, HTTPException
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import RedirectResponse
+from fastapi.security import HTTPBasic, HTTPBasicCredentials
 import os
+import json
 from pathlib import Path
 
 app = FastAPI(title="Mergington High School API",
@@ -77,6 +79,12 @@ activities = {
     }
 }
 
+# Load teacher credentials
+with open(os.path.join(current_dir, "teachers.json")) as f:
+    teacher_credentials = json.load(f)["teachers"]
+
+security = HTTPBasic()
+
 
 @app.get("/")
 def root():
@@ -88,9 +96,21 @@ def get_activities():
     return activities
 
 
-@app.post("/activities/{activity_name}/signup")
-def signup_for_activity(activity_name: str, email: str):
-    """Sign up a student for an activity"""
+@app.post("/login")
+def login(credentials: HTTPBasicCredentials):
+    """Authenticate a teacher"""
+    for teacher in teacher_credentials:
+        if credentials.username == teacher["username"] and credentials.password == teacher["password"]:
+            return {"message": "Login successful"}
+    raise HTTPException(status_code=401, detail="Invalid credentials")
+
+
+@app.post("/activities/{activity_name}/register")
+def register_student(activity_name: str, email: str, credentials: HTTPBasicCredentials):
+    """Register a student for an activity (teacher only)"""
+    # Authenticate teacher
+    login(credentials)
+
     # Validate activity exists
     if activity_name not in activities:
         raise HTTPException(status_code=404, detail="Activity not found")
@@ -107,12 +127,15 @@ def signup_for_activity(activity_name: str, email: str):
 
     # Add student
     activity["participants"].append(email)
-    return {"message": f"Signed up {email} for {activity_name}"}
+    return {"message": f"Registered {email} for {activity_name}"}
 
 
 @app.delete("/activities/{activity_name}/unregister")
-def unregister_from_activity(activity_name: str, email: str):
-    """Unregister a student from an activity"""
+def unregister_student(activity_name: str, email: str, credentials: HTTPBasicCredentials):
+    """Unregister a student from an activity (teacher only)"""
+    # Authenticate teacher
+    login(credentials)
+
     # Validate activity exists
     if activity_name not in activities:
         raise HTTPException(status_code=404, detail="Activity not found")
